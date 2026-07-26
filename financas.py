@@ -1,5 +1,7 @@
 class Financas:
 
+    ANO_TABELAS = 2026
+
     VALOR_BENEFICIOS = {
         "Vale Transporte": 200,
         "Vale Refeição": 400,
@@ -18,10 +20,10 @@ class Financas:
         salario = self.colaborador.salario
 
         faixas = [
-            (1320.00, 0.075),
-            (2571.29, 0.09),
-            (3856.94, 0.12),
-            (7507.49, 0.14)
+            (1621.00, 0.075),
+            (2902.84, 0.09),
+            (4354.27, 0.12),
+            (8475.55, 0.14)
         ]
 
         total_inss = 0
@@ -45,9 +47,9 @@ class Financas:
                     * aliquota
                 )
 
-                return total_inss
+                return round(total_inss, 2)
 
-        return total_inss
+        return round(total_inss, 2)
 
     # -------------------------
     # IRRF
@@ -59,38 +61,57 @@ class Financas:
         inss = self.calcular_inss()
         dependentes = self.colaborador.dependentes
 
-        base_calculo = (
-            salario
-            - inss
-            - (dependentes * 189.59)
+        deducoes_legais = (
+            inss
+            + (dependentes * 189.59)
         )
 
-        if base_calculo <= 2112:
-            return 0
+        desconto_simplificado = 607.20
+        deducao = max(
+            deducoes_legais,
+            desconto_simplificado
+        )
+        base_calculo = max(0, salario - deducao)
+
+        if base_calculo <= 2428.80:
+            imposto = 0
 
         elif base_calculo <= 2826.65:
-            return max(
-                0,
-                (base_calculo * 0.075) - 158.40
+            imposto = (
+                (base_calculo * 0.075)
+                - 182.16
             )
 
         elif base_calculo <= 3751.05:
-            return max(
-                0,
-                (base_calculo * 0.15) - 370.40
+            imposto = (
+                (base_calculo * 0.15)
+                - 394.16
             )
 
         elif base_calculo <= 4664.68:
-            return max(
-                0,
-                (base_calculo * 0.225) - 651.73
+            imposto = (
+                (base_calculo * 0.225)
+                - 675.49
             )
 
         else:
-            return max(
-                0,
-                (base_calculo * 0.275) - 884.96
+            imposto = (
+                (base_calculo * 0.275) - 908.73
             )
+
+        imposto = max(0, imposto)
+
+        if salario <= 5000:
+            reducao = min(imposto, 312.89)
+        elif salario <= 7350:
+            reducao = max(
+                0,
+                978.62 - (0.133145 * salario)
+            )
+        else:
+            reducao = 0
+
+        return round(max(0, imposto - reducao), 2)
 
     # -------------------------
     # FGTS
@@ -98,7 +119,10 @@ class Financas:
 
     def calcular_fgts(self) -> float:
 
-        return self.colaborador.salario * 0.08
+        return round(
+            self.colaborador.salario * 0.08,
+            2
+        )
 
     # -------------------------
     # BENEFÍCIOS
@@ -106,13 +130,13 @@ class Financas:
 
     def calcular_total_beneficios(self) -> float:
 
-        return sum(
+        return round(sum(
             self.VALOR_BENEFICIOS.get(
                 beneficio,
                 0
             )
             for beneficio in self.colaborador.beneficios
-        )
+        ), 2)
 
     # -------------------------
     # FÉRIAS
@@ -122,9 +146,9 @@ class Financas:
 
         salario = self.colaborador.salario
 
-        um_terco = salario / 3
+        um_terco = round(salario / 3, 2)
 
-        total_ferias = salario + um_terco
+        total_ferias = round(salario + um_terco, 2)
 
         return (
             salario,
@@ -146,11 +170,12 @@ class Financas:
 
         beneficios = self.calcular_total_beneficios()
 
-        return (
+        return round(
             salario
             - inss
             - irrf
-            + beneficios
+            + beneficios,
+            2
         )
 
     # -------------------------
@@ -165,10 +190,11 @@ class Financas:
 
         beneficios = self.calcular_total_beneficios()
 
-        return (
+        return round(
             salario
             + fgts
-            + beneficios
+            + beneficios,
+            2
         )
 
     # -------------------------
@@ -234,8 +260,8 @@ Salário Férias: R$ {salario_ferias:.2f}
 1/3 Constitucional: R$ {um_terco:.2f}
 Total Férias: R$ {total_ferias:.2f}
 
------- CUSTO PARA EMPRESA -----
-Custo Mensal do Funcionário: R$ {custo_empresa:.2f}
+--- CUSTO PARCIAL DA EMPRESA ---
+Custo Mensal Parcial: R$ {custo_empresa:.2f}
 
 ===================================
 Salário Líquido: R$ {liquido:.2f}

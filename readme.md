@@ -21,6 +21,10 @@ O projeto permite cadastrar funcionários, armazenar informações em banco de d
 - Cálculo de salário líquido
 - Geração de holerites
 
+As faixas de INSS e IRRF estão atualizadas para 2026. O cálculo considera
+automaticamente a opção mais vantajosa entre as deduções legais e o desconto
+simplificado mensal do IRRF, além da redução do imposto vigente em 2026.
+
 ---
 
 ## Tecnologias Utilizadas
@@ -81,6 +85,27 @@ python main.py
 ```
 
 5. Utilize o menu para acessar as funcionalidades do sistema.
+
+O banco `folha.db` é localizado a partir da pasta do projeto, portanto o
+programa pode ser iniciado a partir de qualquer diretório.
+
+## Testes
+
+Os testes automatizados não alteram o banco de dados do projeto. Para
+executá-los:
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+Referências oficiais das tabelas de 2026:
+
+- [Tabela de contribuição mensal do INSS](https://www.gov.br/inss/pt-br/direitos-e-deveres/inscricao-e-contribuicao/tabela-de-contribuicao-mensal)
+- [Tributação de 2026 da Receita Federal](https://www.gov.br/receitafederal/pt-br/assuntos/meu-imposto-de-renda/tabelas/2026)
+
+> Este é um projeto educacional. O custo exibido para a empresa é parcial
+> (salário, FGTS e benefícios) e não substitui um cálculo contábil completo,
+> que depende do regime tributário e de outros encargos aplicáveis.
 
 ---
 
