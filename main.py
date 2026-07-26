@@ -1,4 +1,8 @@
 import sqlite3
+from contextlib import contextmanager
+from math import isfinite
+from pathlib import Path
+
 from colaborador import Colaborador
 from financas import Financas
 
@@ -6,19 +10,35 @@ from financas import Financas
 # BENEFÍCIOS DISPONÍVEIS
 # -------------------------
 
-BENEFICIOS_DISPONIVEIS = [
-    ("Vale Transporte", 200),
-    ("Vale Refeição", 400),
-    ("Plano de Saúde", 600)
-]
+BENEFICIOS_DISPONIVEIS = list(
+    Financas.VALOR_BENEFICIOS.items()
+)
+
+DB_PATH = Path(__file__).with_name("folha.db")
 
 # -------------------------
 # BANCO DE DADOS
 # -------------------------
 
+@contextmanager
+def conectar():
+
+    conn = sqlite3.connect(DB_PATH)
+    conn.execute("PRAGMA foreign_keys = ON")
+
+    try:
+        yield conn
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
 def criar_tabelas():
 
-    with sqlite3.connect("folha.db") as conn:
+    with conectar() as conn:
 
         cursor = conn.cursor()
 
@@ -65,15 +85,54 @@ def criar_tabelas():
         cursor.execute("""
             CREATE TABLE IF NOT EXISTS colaborador_beneficios (
 
-                colaborador_id INTEGER,
+                colaborador_id INTEGER NOT NULL,
 
-                beneficio_id INTEGER,
+                beneficio_id INTEGER NOT NULL,
 
                 FOREIGN KEY (colaborador_id)
-                    REFERENCES colaboradores(matricula),
+                    REFERENCES colaboradores(matricula)
+                    ON DELETE CASCADE,
 
                 FOREIGN KEY (beneficio_id)
                     REFERENCES beneficios(id)
+                    ON DELETE CASCADE,
+
+                UNIQUE (colaborador_id, beneficio_id)
+            )
+        """)
+
+        # Remove vínculos duplicados de bancos criados por versões anteriores.
+        cursor.execute("""
+            DELETE FROM colaborador_beneficios
+            WHERE colaborador_id IS NULL
+                OR beneficio_id IS NULL
+                OR NOT EXISTS (
+                    SELECT 1
+                    FROM colaboradores
+                    WHERE matricula = colaborador_id
+                )
+                OR NOT EXISTS (
+                    SELECT 1
+                    FROM beneficios
+                    WHERE id = beneficio_id
+                )
+        """)
+
+        cursor.execute("""
+            DELETE FROM colaborador_beneficios
+            WHERE rowid NOT IN (
+                SELECT MIN(rowid)
+                FROM colaborador_beneficios
+                GROUP BY colaborador_id, beneficio_id
+            )
+        """)
+
+        cursor.execute("""
+            CREATE UNIQUE INDEX IF NOT EXISTS
+                idx_colaborador_beneficio_unico
+            ON colaborador_beneficios (
+                colaborador_id,
+                beneficio_id
             )
         """)
 
@@ -82,11 +141,13 @@ def criar_tabelas():
         # -------------------------
 
         cursor.executemany("""
-            INSERT OR IGNORE INTO beneficios (
+            INSERT INTO beneficios (
                 nome,
                 valor
             )
             VALUES (?, ?)
+            ON CONFLICT(nome) DO UPDATE
+            SET valor = excluded.valor
         """, BENEFICIOS_DISPONIVEIS)
 
 # -------------------------
@@ -95,7 +156,7 @@ def criar_tabelas():
 
 def salvar_colaborador(colaborador):
 
-    with sqlite3.connect("folha.db") as conn:
+    with conectar() as conn:
 
         cursor = conn.cursor()
 
@@ -142,7 +203,7 @@ def salvar_colaborador(colaborador):
                 beneficio_id = resultado[0]
 
                 cursor.execute("""
-                    INSERT INTO colaborador_beneficios (
+                    INSERT OR IGNORE INTO colaborador_beneficios (
 
                         colaborador_id,
                         beneficio_id
@@ -157,42 +218,46 @@ def salvar_colaborador(colaborador):
 
 def carregar_colaboradores():
 
-    with sqlite3.connect("folha.db") as conn:
+    with conectar() as conn:
 
         cursor = conn.cursor()
 
         cursor.execute("""
-            SELECT *
+            SELECT
+                matricula,
+                nome,
+                cargo,
+                salario,
+                dependentes
             FROM colaboradores
+            ORDER BY matricula
         """)
 
         rows = cursor.fetchall()
+
+        cursor.execute("""
+            SELECT
+                cb.colaborador_id,
+                b.nome
+            FROM colaborador_beneficios cb
+            INNER JOIN beneficios b
+                ON b.id = cb.beneficio_id
+            ORDER BY cb.colaborador_id, b.id
+        """)
+
+        beneficios_por_colaborador = {}
+
+        for colaborador_id, beneficio_nome in cursor.fetchall():
+            beneficios_por_colaborador.setdefault(
+                colaborador_id,
+                []
+            ).append(beneficio_nome)
 
         colaboradores = []
 
         for r in rows:
 
             colaborador_id = r[0]
-
-            # -------------------------
-            # BUSCAR BENEFÍCIOS
-            # -------------------------
-
-            cursor.execute("""
-                SELECT b.nome
-
-                FROM beneficios b
-
-                INNER JOIN colaborador_beneficios cb
-                    ON b.id = cb.beneficio_id
-
-                WHERE cb.colaborador_id = ?
-            """, (colaborador_id,))
-
-            beneficios = [
-                b[0]
-                for b in cursor.fetchall()
-            ]
 
             colaboradores.append(
 
@@ -203,7 +268,10 @@ def carregar_colaboradores():
                     salario=r[3],
                     matricula=r[0],
                     dependentes=r[4],
-                    beneficios=beneficios
+                    beneficios=beneficios_por_colaborador.get(
+                        colaborador_id,
+                        []
+                    )
                 )
             )
 
@@ -230,6 +298,7 @@ def escolher_beneficios():
     )
 
     beneficios_escolhidos = []
+    indices_adicionados = set()
 
     if escolha:
 
@@ -244,11 +313,13 @@ def escolher_beneficios():
                 and 1 <= int(i) <= len(BENEFICIOS_DISPONIVEIS)
             ):
 
-                beneficios_escolhidos.append(
-                    BENEFICIOS_DISPONIVEIS[
-                        int(i) - 1
-                    ][0]
-                )
+                indice = int(i) - 1
+
+                if indice not in indices_adicionados:
+                    beneficios_escolhidos.append(
+                        BENEFICIOS_DISPONIVEIS[indice][0]
+                    )
+                    indices_adicionados.add(indice)
 
             else:
                 print(f"Índice inválido: {i}")
@@ -277,13 +348,15 @@ def cadastrar():
 
         salario = float(
             input("Salário: R$ ")
+            .strip()
+            .replace(",", ".")
         )
 
         dependentes = int(
             input("Número de dependentes: ")
         )
 
-        if salario < 0:
+        if not isfinite(salario) or salario < 0:
 
             print("Salário inválido.")
             return
@@ -347,13 +420,16 @@ def gerar_holerite():
 
     try:
 
-        indice = int(
+        numero = int(
             input(
                 "\nDigite o número do colaborador: "
             )
-        ) - 1
+        )
 
-        colaborador = colaboradores[indice]
+        if not 1 <= numero <= len(colaboradores):
+            raise IndexError
+
+        colaborador = colaboradores[numero - 1]
 
     except (ValueError, IndexError):
 

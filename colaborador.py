@@ -1,3 +1,4 @@
+from math import isfinite
 from typing import List, Optional
 
 
@@ -17,28 +18,37 @@ class Colaborador:
         # VALIDAÇÕES
         # -------------------------
 
-        if salario < 0:
-            raise ValueError("Salário não pode ser negativo")
+        if (
+            isinstance(salario, bool)
+            or not isinstance(salario, (int, float))
+            or not isfinite(salario)
+            or salario < 0
+        ):
+            raise ValueError("Salário inválido")
 
-        if dependentes < 0:
+        if (
+            isinstance(dependentes, bool)
+            or not isinstance(dependentes, int)
+            or dependentes < 0
+        ):
             raise ValueError("Número de dependentes inválido")
 
-        if not nome.strip():
+        if not isinstance(nome, str) or not nome.strip():
             raise ValueError("Nome não pode ser vazio")
 
-        if not cargo.strip():
+        if not isinstance(cargo, str) or not cargo.strip():
             raise ValueError("Cargo não pode ser vazio")
 
         # -------------------------
         # ATRIBUTOS
         # -------------------------
 
-        self.nome = nome
-        self.cargo = cargo
-        self.salario = salario
+        self.nome = nome.strip()
+        self.cargo = cargo.strip()
+        self.salario = float(salario)
         self.matricula = matricula
         self.dependentes = dependentes
-        self.beneficios = list(beneficios) if beneficios else []
+        self.beneficios = list(dict.fromkeys(beneficios or []))
 
     # -------------------------
     # ATUALIZAR DADOS
@@ -55,34 +65,43 @@ class Colaborador:
 
         if nome is not None:
 
-            if not nome.strip():
+            if not isinstance(nome, str) or not nome.strip():
                 raise ValueError("Nome não pode ser vazio")
 
-            self.nome = nome
+            self.nome = nome.strip()
 
         if cargo is not None:
 
-            if not cargo.strip():
+            if not isinstance(cargo, str) or not cargo.strip():
                 raise ValueError("Cargo não pode ser vazio")
 
-            self.cargo = cargo
+            self.cargo = cargo.strip()
 
         if salario is not None:
 
-            if salario < 0:
+            if (
+                isinstance(salario, bool)
+                or not isinstance(salario, (int, float))
+                or not isfinite(salario)
+                or salario < 0
+            ):
                 raise ValueError("Salário inválido")
 
-            self.salario = salario
+            self.salario = float(salario)
 
         if dependentes is not None:
 
-            if dependentes < 0:
+            if (
+                isinstance(dependentes, bool)
+                or not isinstance(dependentes, int)
+                or dependentes < 0
+            ):
                 raise ValueError("Número de dependentes inválido")
 
             self.dependentes = dependentes
 
         if beneficios is not None:
-            self.beneficios = list(beneficios)
+            self.beneficios = list(dict.fromkeys(beneficios))
 
     # -------------------------
     # BENEFÍCIOS
